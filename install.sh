@@ -40,7 +40,8 @@ xattr -dr com.apple.quarantine "$APP/Daymark.app" 2>/dev/null || true
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 
 # Set today's wallpaper now (this also remembers the current one for uninstall).
-"$BIN" apply --theme "$THEME" --week-start "$WEEK" ${EXTRA[@]+"${EXTRA[@]}"} --force
+echo "Setting up Daymark..."
+"$BIN" apply --theme "$THEME" --week-start "$WEEK" ${EXTRA[@]+"${EXTRA[@]}"} --force >/dev/null
 
 # Redraw at midnight, at login, and every 15 minutes in case a screen was
 # plugged in, the Mac slept through midnight, or (with auto) the theme changed.
@@ -70,6 +71,4 @@ $( [ ${#EXTRA[@]} -gt 0 ] && echo "    <string>--no-iphone</string>" )
 EOF
 launchctl bootstrap "gui/$(id -u)" "$AGENT"
 
-echo
-echo "Daymark is installed. The wallpaper will change by itself every day."
-echo "To remove it: bash ~/Library/Application\\ Support/Daymark/uninstall.sh"
+"$BIN" welcome --theme "$THEME" --week-start "$WEEK" ${EXTRA[@]+"${EXTRA[@]}"}

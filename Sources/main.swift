@@ -49,6 +49,7 @@ let usage = """
     usage:
       daymark apply  [--theme light|dark|auto] [--week-start sun|mon] [--force] [--no-iphone]
       daymark restore
+      daymark welcome [--theme ...] [--week-start sun|mon]   (the installer's closing screen)
       daymark render --out file.png [--device mac|iphone] [--date YYYY-MM-DD]
                      [--size WxH] [--scale N] [--theme light|dark] [--week-start sun|mon]
     """
@@ -578,6 +579,102 @@ func restoreScreens() {
     }
 }
 
+// MARK: - Terminal welcome
+
+let author = "KtLN2k"
+let authorURL = "https://github.com/KtLN2k"
+
+/// Seven-row block digits for the month number, drawn with three-column strokes.
+let blockDigits: [Character: [String]] = [
+    "0": [" ██████ ", "███  ███", "███  ███", "███  ███", "███  ███", "███  ███", " ██████ "],
+    "1": ["  ████", "██████", "   ███", "   ███", "   ███", "   ███", "   ███"],
+    "2": [" ██████ ", "███  ███", "     ███", "  █████ ", " ███    ", "███     ", "████████"],
+    "3": ["███████ ", "     ███", "     ███", " ██████ ", "     ███", "     ███", "███████ "],
+    "4": ["███  ███", "███  ███", "███  ███", "████████", "     ███", "     ███", "     ███"],
+    "5": ["████████", "███     ", "███████ ", "     ███", "     ███", "███  ███", " ██████ "],
+    "6": [" ██████ ", "███     ", "███████ ", "███  ███", "███  ███", "███  ███", " ██████ "],
+    "7": ["████████", "     ███", "    ███ ", "   ███  ", "  ███   ", "  ███   ", "  ███   "],
+    "8": [" ██████ ", "███  ███", "███  ███", " ██████ ", "███  ███", "███  ███", " ██████ "],
+    "9": [" ██████ ", "███  ███", "███  ███", " ███████", "     ███", "     ███", " ██████ "],
+]
+
+/// What the installer prints when it is done: this month's calendar with today marked in red,
+/// the month's number in big block letters beside it, and who made Daymark.
+func printWelcome(_ o: Options) {
+    let env = ProcessInfo.processInfo.environment
+    let color = isatty(STDOUT_FILENO) != 0 && env["NO_COLOR"] == nil && env["TERM"] != "dumb"
+    let trueColor = ["truecolor", "24bit"].contains(env["COLORTERM"] ?? "")
+    func style(_ code: String, _ text: String) -> String { color ? "\u{1B}[\(code)m\(text)\u{1B}[0m" : text }
+    func bold(_ t: String) -> String { style("1", t) }
+    func dim(_ t: String) -> String { style("2", t) }
+    func red(_ t: String) -> String { style(trueColor ? "1;38;2;216;67;47" : "1;38;5;167", t) }
+    func link(_ url: String) -> String {  // clickable where the terminal supports it
+        color ? "\u{1B}]8;;\(url)\u{1B}\\\(url)\u{1B}]8;;\u{1B}\\" : url
+    }
+
+    let day = Day(o.date)
+    let firstWeekday = o.weekStartsMonday ? 2 : 1
+    let firstColumn = (day.weekdayOfFirst - firstWeekday + 7) % 7
+
+    // Left: the month. Each line is kept with its visible width, for padding.
+    var left: [(text: String, width: Int)] = []
+    let month = monthNames[day.month - 1]
+    left.append((bold(month) + "  " + dim(String(day.year)), month.count + 2 + 4))
+    left.append(("", 0))
+    let headers = (0..<7).map { c -> String in
+        let name = String(weekdayNames[(firstWeekday - 1 + c) % 7].prefix(2))
+        return " \(name) "
+    }
+    left.append((dim(headers.joined()), 28))
+    var week = String(repeating: "    ", count: firstColumn)
+    var column = firstColumn
+    for d in 1...day.daysInMonth {
+        let number = d < 10 ? " \(d)" : "\(d)"
+        let weekday = (firstWeekday - 1 + column) % 7 + 1
+        if d == day.day {
+            week += red("(\(number))")
+        } else if weekday == 1 || weekday == 7 {
+            week += dim(" \(number) ")
+        } else {
+            week += " \(number) "
+        }
+        column += 1
+        if column == 7 || d == day.daysInMonth {
+            left.append((week, column * 4))
+            week = ""
+            column = 0
+        }
+    }
+
+    // Right: the month's number, its bottom lined up with the last week.
+    let glyphs = String(day.month).map { blockDigits[$0]! }
+    let big = (0..<7).map { row in glyphs.map { $0[row] }.joined(separator: "  ") }
+    let bigStart = max(0, left.count - big.count)
+
+    print()
+    for (i, line) in left.enumerated() {
+        let hasBig = i >= bigStart && i - bigStart < big.count
+        let padding = hasBig ? String(repeating: " ", count: max(0, 34 - line.width)) : ""
+        print("  " + line.text + padding + (hasBig ? bold(big[i - bigStart]) : ""))
+    }
+    print()
+
+    let theme = ["light": "Light theme", "dark": "Dark theme", "auto": "Follows light and dark mode"][o.theme.rawValue]!
+    var settings = [theme, o.weekStartsMonday ? "weeks start on Monday" : "weeks start on Sunday"]
+    let iCloud = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs").path
+    if o.iphone && FileManager.default.fileExists(atPath: iCloud) {
+        settings.append("iPhone lock screens in iCloud Drive › Daymark")
+    }
+    print("  " + red("●") + " " + bold("Daymark is installed.") + " Your wallpaper now redraws itself every day.")
+    print("    " + dim(settings.joined(separator: " · ")))
+    print()
+    print("  Made by " + bold(author) + "  " + dim("→") + "  " + link(authorURL))
+    print()
+    print("  " + dim("Uninstall:  bash ~/Library/Application\\ Support/Daymark/uninstall.sh"))
+    print()
+}
+
 // MARK: - Main
 
 let options = parseOptions()
@@ -594,6 +691,8 @@ case "render":
                             device: options.device)
     writePNG(image, to: URL(fileURLWithPath: out))
     print(out)
+case "welcome":
+    printWelcome(options)
 case "help":
     print(usage)
 default:
