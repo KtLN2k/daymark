@@ -1,0 +1,31 @@
+# Push a tag like v1.0.0 to build Daymark.app and attach Daymark.zip to a GitHub release.
+# get.sh downloads that zip.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Package
+        run: |
+          mkdir -p dist/Daymark/bin
+          cp -R bin/Daymark.app dist/Daymark/bin/
+          cp install.sh uninstall.sh README.md LICENSE dist/Daymark/
+          cd dist && ditto -c -k --keepParent Daymark Daymark.zip
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/Daymark.zip --title "Daymark $GITHUB_REF_NAME" --generate-notes

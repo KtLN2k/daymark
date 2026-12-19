@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daymark: a calendar wallpaper that redraws itself every day</title>
+<meta name="description" content="A calendar wallpaper for Mac and iPhone that redraws itself every day, with today circled in red pen.">
+<style>
+  :root { --bg: #ECECEA; --ink: #0E0E0E; --text: #343434; --muted: #8A8A87; --rule: #D3D3D0; --pen: #D8432F; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #131313; --ink: #F1F0EC; --text: #CDCCC8; --muted: #7B7A77; --rule: #2C2C2C; --pen: #F05A3E; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 17px/1.55 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 72px 28px 96px;
+         display: grid; grid-template-columns: 1fr 300px; gap: 64px; align-items: start; }
+  h1 { font-size: clamp(48px, 8vw, 84px); line-height: 1; letter-spacing: -0.03em; color: var(--ink); margin: 0 0 20px; }
+  h2 { font-size: 15px; letter-spacing: 0.02em; color: var(--ink); margin: 44px 0 10px;
+       padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+  p { margin: 0 0 12px; max-width: 34em; }
+  .lede { font-size: 20px; color: var(--ink); }
+  .pen { text-decoration: underline wavy var(--pen) 1.5px; text-underline-offset: 5px; }
+  pre { margin: 0; padding: 14px 16px; background: var(--ink); color: var(--bg); border-radius: 8px;
+        font: 13.5px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+  .copy { margin-top: 8px; font: inherit; font-size: 14px; color: var(--ink); background: none;
+          border: 1px solid var(--rule); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+  .copy:hover { border-color: var(--ink); }
+  .options { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+  select { font: inherit; font-size: 15px; color: var(--ink); background: var(--bg);
+           border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px; }
+  code { font: 14px ui-monospace, Menlo, monospace; color: var(--ink); }
+  figure { margin: 0; position: sticky; top: 32px; }
+  figure img { width: 100%; aspect-ratio: 430 / 932; border-radius: 36px; display: block;
+               box-shadow: 0 0 0 9px var(--ink), 0 24px 60px rgb(0 0 0 / 0.18); }
+  figcaption { margin-top: 26px; font-size: 14px; color: var(--muted); text-align: center; }
+  a { color: var(--ink); }
+  footer { grid-column: 1 / -1; color: var(--muted); font-size: 14px; }
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; gap: 40px; padding-top: 48px; }
+    figure { position: static; max-width: 280px; margin: 0 auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Daymark</h1>
+    <p class="lede">A calendar wallpaper for your Mac and iPhone that redraws itself every day, with
+      <span class="pen">today circled in red pen</span>.</p>
+    <p>The month name and grid on one side, the month's number huge on the other. Free and open source.</p>
+
+    <h2>Mac</h2>
+    <p>Paste this into Terminal. It sets today's wallpaper and keeps it up to date every day.</p>
+    <pre id="mac-cmd">curl -fsSL https://raw.githubusercontent.com/KtLN2k/daymark/main/get.sh | bash</pre>
+    <button class="copy" data-copy="mac-cmd">Copy</button>
+    <p style="margin-top:14px">Options: add <code>-s -- --theme dark</code> (or <code>auto</code>) or
+      <code>--week-start mon</code> after <code>bash</code>.</p>
+
+    <h2>iPhone lock screen</h2>
+    <p>An iPhone Shortcut fetches today's image from this site every night. Pick your style, and use this
+      address in the Shortcut's <em>Get Contents of URL</em> step, with the date part replaced by
+      <em>Formatted Date</em>:</p>
+    <div class="options">
+      <select id="theme" aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option></select>
+      <select id="week" aria-label="First day of the week"><option value="sun">Week starts Sunday</option><option value="mon">Week starts Monday</option></select>
+    </div>
+    <pre id="url"></pre>
+    <button class="copy" data-copy="url">Copy</button>
+    <p style="margin-top:14px">Step-by-step setup is in the
+      <a href="https://github.com/KtLN2k/daymark#iphone-lock-screen">README</a>.</p>
+
+    <h2>Source</h2>
+    <p><a href="https://github.com/KtLN2k/daymark">github.com/KtLN2k/daymark</a></p>
+  </div>
+
+  <figure>
+    <img id="phone" alt="Today's iPhone lock screen from Daymark">
+    <figcaption id="caption"></figcaption>
+  </figure>
+</main>
+<script>
+  const pad = n => String(n).padStart(2, "0");
+  const now = new Date();
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const base = "https://ktln2k.github.io/daymark/iphone/";
+  const theme = document.getElementById("theme"), week = document.getElementById("week");
+  if (matchMedia("(prefers-color-scheme: dark)").matches) theme.value = "dark";
+
+  function update() {
+    const style = `${theme.value}-${week.value}`;
+    document.getElementById("url").textContent = `${base}${style}/YYYY-MM-DD.png`;
+    document.getElementById("phone").src = `iphone/${style}/${today}.png`;
+    document.getElementById("caption").textContent =
+      now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  }
+  theme.onchange = week.onchange = update;
+  update();
+
+  document.querySelectorAll(".copy").forEach(button => button.onclick = async () => {
+    await navigator.clipboard.writeText(document.getElementById(button.dataset.copy).textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+</script>
+</body>
+</html>
