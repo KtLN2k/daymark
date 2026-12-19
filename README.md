@@ -1,4 +1,5 @@
 # Daymark
+# iOS - https://ktln2k.github.io/daymark
 
 A calendar wallpaper for your Mac and iPhone that redraws itself every day, with today circled in red pen.
 
